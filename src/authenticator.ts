@@ -110,25 +110,25 @@ export function createAdAuthenticator<Role extends string = string>(options: AdA
     const emailKey = `email:${email}`;
     const ipKey = ip ? `ip:${ip}` : null;
     if (limits) {
-      const byEmail = store.peek(emailKey, now());
-      const byIp = ipKey ? store.peek(ipKey, now()) : { count: 0, resetInMs: 0 };
+      const byEmail = await store.peek(emailKey, now());
+      const byIp = ipKey ? await store.peek(ipKey, now()) : { count: 0, resetInMs: 0 };
       if (byEmail.count >= limits.maxPerEmail || byIp.count >= limits.maxPerIp) {
         emit({ type: "blocked", reason: "rate_limited" });
         return refuse("rate_limited", { retryAfterSeconds: Math.ceil(Math.max(byEmail.resetInMs, byIp.resetInMs) / 1000) });
       }
     }
 
-    const rejected = (source: "ad" | "test-account", reason: FailureReason, detail?: string): AuthResult<Role> => {
+    const rejected = async (source: "ad" | "test-account", reason: FailureReason, detail?: string): Promise<AuthResult<Role>> => {
       // Only wrong credentials count: a locked or expired account would otherwise be punished twice.
       if (limits && reason === "invalid_credentials") {
-        store.fail(emailKey, limits.windowMs, now());
-        if (ipKey) store.fail(ipKey, limits.windowMs, now());
+        await store.fail(emailKey, limits.windowMs, now());
+        if (ipKey) await store.fail(ipKey, limits.windowMs, now());
       }
       emit({ type: "failure", source, reason, ...(detail ? { detail } : {}) });
       return refuse(reason);
     };
-    const accepted = (source: "ad" | "test-account", user: AuthUser<Role>): AuthResult<Role> => {
-      store.clear(emailKey);
+    const accepted = async (source: "ad" | "test-account", user: AuthUser<Role>): Promise<AuthResult<Role>> => {
+      await store.clear(emailKey);
       emit({ type: "success", source });
       return { ok: true, user };
     };
@@ -137,8 +137,8 @@ export function createAdAuthenticator<Role extends string = string>(options: AdA
     const tests = testAccounts();
     const testAccount = tests?.findByEmail(email);
     if (tests && testAccount) {
-      if (!tests.verifyPassword(password)) return rejected("test-account", "invalid_credentials");
-      return accepted("test-account", { source: "test-account", email: testAccount.email, name: testAccount.email.split("@")[0], empId: testAccount.empId, role: testAccount.role });
+      if (!tests.verifyPassword(password)) return await rejected("test-account", "invalid_credentials");
+      return await accepted("test-account", { source: "test-account", email: testAccount.email, name: testAccount.email.split("@")[0], empId: testAccount.empId, role: testAccount.role });
     }
 
     const settings = config();
@@ -153,8 +153,8 @@ export function createAdAuthenticator<Role extends string = string>(options: AdA
     } finally {
       await finder?.unbind().catch(() => undefined);
     }
-    if (found === null) return rejected("ad", "invalid_credentials", "user_not_found");
-    if (found === "ambiguous") return rejected("ad", "invalid_credentials", "ambiguous_match");
+    if (found === null) return await rejected("ad", "invalid_credentials", "user_not_found");
+    if (found === "ambiguous") return await rejected("ad", "invalid_credentials", "ambiguous_match");
 
     let session: DirectoryConnection | undefined;
     try {
@@ -162,14 +162,14 @@ export function createAdAuthenticator<Role extends string = string>(options: AdA
       await session.bind(found.dn, password);
     } catch (error) {
       const reason = bindFailureReason(error);
-      if (reason) return rejected("ad", reason, reason === "invalid_credentials" ? "wrong_password" : undefined);
+      if (reason) return await rejected("ad", reason, reason === "invalid_credentials" ? "wrong_password" : undefined);
       throw error instanceof AdAuthError ? error : infrastructureError(error);
     } finally {
       await session?.unbind().catch(() => undefined);
     }
 
     const resolvedEmail = (entryValue(found.mail) || entryValue(found.userPrincipalName) || email).trim().toLowerCase();
-    return accepted("ad", {
+    return await accepted("ad", {
       source: "ad",
       dn: String(found.dn),
       email: resolvedEmail,

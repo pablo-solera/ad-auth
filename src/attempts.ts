@@ -1,17 +1,22 @@
-/** Counts failed sign-in attempts per key (an email, an IP) in a time window. Replace it to share the count between instances. */
+type MaybePromise<T> = T | Promise<T>;
+
+/**
+ * Counts failed sign-in attempts per key (an email, an IP) in a time window. Every method may return a promise, so a store
+ * backed by Redis or a database can share the count between instances.
+ */
 export type AttemptStore = {
   /** Failures in the current window, and how long until it ends. */
-  peek(key: string, now: number): { count: number; resetInMs: number };
+  peek(key: string, now: number): MaybePromise<{ count: number; resetInMs: number }>;
   /** Records one failure; starts a window if there is none. */
-  fail(key: string, windowMs: number, now: number): void;
+  fail(key: string, windowMs: number, now: number): MaybePromise<void>;
   /** Forgets the failures of a key (a successful sign-in). */
-  clear(key: string): void;
+  clear(key: string): MaybePromise<void>;
 };
 
 const MAX_KEYS = 10_000;
 
 /** Fixed-window counters in memory. Per process: with several instances the real limit is multiplied. */
-export function createMemoryAttemptStore(): AttemptStore {
+export function createMemoryAttemptStore() {
   const windows = new Map<string, { count: number; endsAt: number }>();
 
   const purge = (now: number) => {
@@ -21,19 +26,19 @@ export function createMemoryAttemptStore(): AttemptStore {
   };
 
   return {
-    peek(key, now) {
+    peek(key: string, now: number) {
       const window = windows.get(key);
       if (!window || window.endsAt <= now) return { count: 0, resetInMs: 0 };
       return { count: window.count, resetInMs: window.endsAt - now };
     },
-    fail(key, windowMs, now) {
+    fail(key: string, windowMs: number, now: number) {
       const window = windows.get(key);
       if (window && window.endsAt > now) { window.count += 1; return; }
       if (windows.size >= MAX_KEYS) purge(now);
       windows.set(key, { count: 1, endsAt: now + windowMs });
     },
-    clear: (key) => { windows.delete(key); },
-  };
+    clear: (key: string) => { windows.delete(key); },
+  } satisfies AttemptStore;
 }
 
 export type AttemptLimits = {
