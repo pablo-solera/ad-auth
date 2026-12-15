@@ -7,3 +7,4 @@ dist/
 coverage/
 *.pem
 *.crt
+!.env.ad-test.example
