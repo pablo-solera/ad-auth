@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0] - 2026-12-15
+
+### Changed
+
+- **attempt limits**: the methods of `AttemptStore` may return promises, so the failed-attempt count can live in Redis or a database and be shared between instances. Synchronous stores keep working.
+
+### Documentation
+
+- A complete README: every setting, environment variable, option, result, error, event and security note.
+
 ## [0.1.0] - 2026-12-15
 
 First release.

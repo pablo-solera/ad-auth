@@ -199,6 +199,22 @@ describe("attempt limits", () => {
     for (let attempt = 0; attempt < 3; attempt++) expect(await authenticator.authenticate("alice@example.com", "x")).toMatchObject({ reason: "locked" });
   });
 
+  test("a store backed by a database (asynchronous) is awaited and shared by two authenticators", async () => {
+    const rows = new Map<string, { count: number; endsAt: number }>();
+    const delay = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
+    const attemptStore = {
+      async peek(key: string, at: number) { await delay(); const row = rows.get(key); return row && row.endsAt > at ? { count: row.count, resetInMs: row.endsAt - at } : { count: 0, resetInMs: 0 }; },
+      async fail(key: string, windowMs: number, at: number) { await delay(); const row = rows.get(key); rows.set(key, row && row.endsAt > at ? { ...row, count: row.count + 1 } : { count: 1, endsAt: at + windowMs }); },
+      async clear(key: string) { await delay(); rows.delete(key); },
+    };
+    const first = setup([alice], { attemptStore, limits: { maxPerEmail: 2 } }).authenticator;
+    const second = setup([alice], { attemptStore, limits: { maxPerEmail: 2 } }).authenticator;
+    await first.authenticate("alice@example.com", "wrong");
+    await second.authenticate("alice@example.com", "wrong");
+    expect(await first.authenticate("alice@example.com", "correct horse")).toMatchObject({ reason: "rate_limited" });
+    expect(await second.authenticate("alice@example.com", "correct horse")).toMatchObject({ reason: "rate_limited" });
+  });
+
   test("limits can be turned off", async () => {
     const { authenticator } = setup([alice], { limits: false });
     for (let attempt = 0; attempt < 20; attempt++) await authenticator.authenticate("alice@example.com", "wrong");
