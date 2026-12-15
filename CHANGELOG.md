@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1] - 2026-12-15
+
+### Documentation
+
+- The README is reorganized around configuration: every environment variable and option with what it does, whether it is required, its default and the conditions between them, plus ready-made configurations.
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed
