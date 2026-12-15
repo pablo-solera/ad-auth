@@ -1,6 +1,6 @@
 {
   "name": "@pablosla/ad-auth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Authenticate users against Active Directory over LDAP: TLS, AD error classification, attempt limits, test accounts.",
   "license": "MIT",
   "repository": {
